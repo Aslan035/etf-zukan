@@ -1,0 +1,16 @@
+{
+  "name": "台股 ETF 圖鑑",
+  "short_name": "ETF圖鑑",
+  "description": "上市與上櫃 ETF 分類、自選、走勢、配息與三大法人資料。只整理公開資料，不提供買賣建議。",
+  "lang": "zh-Hant-TW",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111111",
+  "theme_color": "#111111",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
