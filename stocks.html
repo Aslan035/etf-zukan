@@ -170,7 +170,9 @@ function search(q) {
   q = q.trim().toUpperCase();
   if (!q) return [];
   const exact = BY[q] ? [BY[q]] : [];
-  const rest = ALL.filter(r => r !== BY[q] && (r.c.startsWith(q) || (r.n || '').toUpperCase().includes(q)));
+  const hit = r => r !== BY[q] && (r.c.startsWith(q) || (r.n || '').toUpperCase().includes(q));
+  // 代號開頭相符的排前面，短代號先（打 00 會先看到 0050、0051，不是 00400A）
+  const rest = ALL.filter(hit).sort((a, b) => (b.c.startsWith(q) - a.c.startsWith(q)) || (a.c.startsWith(q) ? a.c.length - b.c.length || (a.c < b.c ? -1 : 1) : 0));
   return exact.concat(rest).slice(0, 8);
 }
 function searchBox(id, label, onPick, btnText) {

@@ -33,6 +33,11 @@ h1{font-size:clamp(32px,6vw,52px);line-height:1.05;margin:0;font-weight:700}
 .search .wrap{padding-top:14px;padding-bottom:14px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .search input{flex:1 1 240px;min-height:44px;font-size:16px;padding:8px 12px;border:2px solid var(--ink);border-radius:0;background:var(--bg)}
 .search input:focus,button:focus-visible,a:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.sbox{position:relative;flex:1 1 240px;display:flex}.sbox input{flex:1 1 auto;min-width:0}
+.qsug{position:absolute;left:0;right:0;top:100%;z-index:20;margin:2px 0 0;padding:0;list-style:none;background:var(--bg);border:2px solid var(--ink);max-height:60vh;overflow-y:auto;box-shadow:0 6px 16px rgba(0,0,0,.25)}
+.qsug li{display:flex;justify-content:space-between;gap:8px;align-items:center;min-height:44px;padding:6px 12px;cursor:pointer;border-top:1px solid var(--line)}
+.qsug li:first-child{border-top:0}.qsug li[aria-selected=true],.qsug li:hover{background:var(--acc);color:#111}
+.qsug .qc{font-weight:700;margin-right:8px}.qsug .qx{color:var(--mute);font-size:13px;white-space:nowrap}.qsug li[aria-selected=true] .qx,.qsug li:hover .qx{color:#111}
 section{padding:26px 0 6px}
 h2{font-size:24px;margin:0 0 4px;line-height:1.2}
 .sub{color:var(--mute);font-size:14px;margin:0 0 14px}
@@ -164,7 +169,7 @@ h3{font-size:16px;margin:18px 0 8px;color:var(--mute);font-weight:500}
 <div class="big" id="total">—<small>檔 ETF</small></div>
 </div></header>
 <div class="search"><div class="wrap">
-<input id="q" type="search" placeholder="輸入代號或名稱，例如 0050、高股息" aria-label="搜尋 ETF">
+<div class="sbox"><input id="q" type="search" placeholder="輸入代號或名稱，例如 0050、高股息" aria-label="搜尋 ETF" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="qsug"><ul class="qsug" id="qsug" role="listbox" hidden></ul></div>
 </div></div>
 <div class="wrap">
 <div id="qres" hidden></div>
@@ -541,12 +546,49 @@ csel.value = sortKey;
 csel.onchange = () => { sortKey = csel.value; try { localStorage.setItem('etf-sort', sortKey); } catch(_) {} route(); };
 document.getElementById('sclr').onclick = () => { picked = []; renderGroups(); renderStack(); };
 document.getElementById('sgo').onclick = () => { if (picked.length) location.hash = 's-' + picked.join('-'); };
-const q = document.getElementById('q'), qres = document.getElementById('qres');
+const q = document.getElementById('q'), qres = document.getElementById('qres'), qsug = document.getElementById('qsug');
+// 邊打邊跳的建議清單：代號開頭的排前面，再來名稱、指數；最多 8 檔，點一下直接開那檔
+let qi = -1;
+const qhide = () => { qsug.hidden = true; q.setAttribute('aria-expanded', 'false'); qi = -1; };
+const qmatch = v => {
+  const a = [], b = [];
+  for (const e of E) {
+    const c = e.c.toLowerCase();
+    if (c.startsWith(v)) a.push(e); else if (c.includes(v) || e.n.toLowerCase().includes(v) || (e.ix||'').toLowerCase().includes(v)) b.push(e);
+  }
+  a.sort((x, y) => x.c.length - y.c.length || (x.c < y.c ? -1 : 1));   // 0050 這種短代號排最前面
+  return a.concat(b);
+};
+const qshow = () => {
+  const v = q.value.trim().toLowerCase();
+  if (!v) { qhide(); return; }
+  const list = qmatch(v).slice(0, 8);
+  qi = -1;
+  qsug.innerHTML = list.length ? list.map((e, i) => `<li role="option" data-c="${esc(e.c)}" id="qo${i}"><span><span class="qc">${esc(e.c)}</span>${esc(e.n)}</span><span class="qx">${e.px && e.px.p != null ? '收 ' + nf(e.px.p) : ''}</span></li>`).join('') : '<li role="option" aria-disabled="true"><span class="qx">沒有符合的 ETF</span></li>';
+  qsug.hidden = false; q.setAttribute('aria-expanded', 'true');
+};
+const qpick = c => { qhide(); q.blur(); location.hash = 'e-' + c; };
+q.addEventListener('input', qshow);
+q.addEventListener('focus', qshow);
+q.addEventListener('keydown', ev => {
+  const items = [...qsug.querySelectorAll('li[data-c]')];
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    if (!items.length) return; ev.preventDefault();
+    qi = (qi + (ev.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+    items.forEach((li, i) => li.setAttribute('aria-selected', i === qi ? 'true' : 'false'));
+    q.setAttribute('aria-activedescendant', items[qi].id); items[qi].scrollIntoView({block: 'nearest'});
+  } else if (ev.key === 'Enter') {
+    if (qi >= 0 && items[qi]) { ev.preventDefault(); qpick(items[qi].dataset.c); } else qhide();
+  } else if (ev.key === 'Escape') qhide();
+});
+qsug.addEventListener('mousedown', ev => ev.preventDefault());   // 點清單時不要先讓輸入框失焦
+qsug.addEventListener('click', ev => { const li = ev.target.closest('li[data-c]'); if (li) qpick(li.dataset.c); });
+document.addEventListener('click', ev => { if (!ev.target.closest('.sbox')) qhide(); });
 q.addEventListener('input', () => {
   const v = q.value.trim().toLowerCase();
   if (!v) { qres.hidden = true; return; }
   const list = E.filter(e => e.c.toLowerCase().includes(v) || e.n.toLowerCase().includes(v) || (e.ix||'').toLowerCase().includes(v));
-  qres.innerHTML = `<section><h2>搜尋結果 ${list.length} 檔</h2><div class="grid" style="padding-top:4px">${list.slice(0,60).map(card).join('')}</div>${list.length>60?'<p class="fine">只列出前 60 檔，請再輸入多一點字。</p>':''}</section>`;
+  qres.innerHTML = `<section><h2>搜尋結果 ${list.length} 檔</h2><div class="grid" style="padding-top:4px">${list.slice(0,60).map(e => card(e)).join('')}</div>${list.length>60?'<p class="fine">只列出前 60 檔，請再輸入多一點字。</p>':''}</section>`;
   qres.hidden = false;
 });
 document.getElementById('total').firstChild.textContent = E.length;
